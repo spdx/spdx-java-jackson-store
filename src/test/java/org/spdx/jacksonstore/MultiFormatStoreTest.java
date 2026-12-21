@@ -813,4 +813,58 @@ public class MultiFormatStoreTest extends TestCase {
 		JacksonSerializer.sortArrayNode(relArray);
 	}
 
+	// Test for issue #60 YAML files larger than about 3MB can not be read
+	public void testDeSerializeLargeYaml() throws InvalidSPDXAnalysisException, IOException {
+		File jsonFile = new File(JSON_FILE_PATH);
+		MultiFormatStore inputStore = new MultiFormatStore(new InMemSpdxStore(), Format.JSON_PRETTY);
+		try (InputStream input = new FileInputStream(jsonFile)) {
+			inputStore.deSerialize(input, false);
+		}
+		String documentUri = inputStore.getDocumentUris().toArray(new String[inputStore.getDocumentUris().size()])[0];
+		SpdxDocument inputDocument = new SpdxDocument(inputStore, documentUri, null, false);
+		// larger than the SnakeYAML default limit of 3MB (3145728 code points)
+		char[] chars = new char[4 * 1024 * 1024];
+		Arrays.fill(chars, 'a');
+		String largeComment = new String(chars);
+		inputDocument.setComment(largeComment);
+		
+		ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+		inputStore.setFormat(Format.YAML);
+		inputStore.serialize(outputStream);
+		assertTrue(outputStream.size() > 3145728);
+		ByteArrayInputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
+		MultiFormatStore outputStore = new MultiFormatStore(new InMemSpdxStore(), Format.YAML);
+		outputStore.deSerialize(inputStream, false);
+		SpdxDocument compareDocument = new SpdxDocument(outputStore, documentUri, null, false);
+		Optional<String> comment = compareDocument.getComment();
+		assertTrue(comment.isPresent());
+		assertEquals(largeComment, comment.get());
+	}
+
+	// The YAML code point limit property is read when the loader options are built
+	public void testYamlCodePointLimitProperty() {
+		String property = MultiFormatStore.YAML_CODE_POINT_LIMIT_PROPERTY;
+		String previous = System.getProperty(property);
+		try {
+			System.clearProperty(property);
+			assertEquals(MultiFormatStore.DEFAULT_YAML_CODE_POINT_LIMIT,
+					MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			System.setProperty(property, "12345");
+			assertEquals(12345, MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			System.setProperty(property, " 678 ");
+			assertEquals(678, MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			for (String invalid : new String[] {"0", "-5", "abc", "", "1.5"}) {
+				System.setProperty(property, invalid);
+				assertEquals("fallback for '" + invalid + "'", MultiFormatStore.DEFAULT_YAML_CODE_POINT_LIMIT,
+						MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			}
+		} finally {
+			if (previous == null) {
+				System.clearProperty(property);
+			} else {
+				System.setProperty(property, previous);
+			}
+		}
+	}
+
 }
