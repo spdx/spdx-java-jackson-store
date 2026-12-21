@@ -841,4 +841,30 @@ public class MultiFormatStoreTest extends TestCase {
 		assertEquals(largeComment, comment.get());
 	}
 
+	// The YAML code point limit property is read when the loader options are built
+	public void testYamlCodePointLimitProperty() {
+		String property = MultiFormatStore.YAML_CODE_POINT_LIMIT_PROPERTY;
+		String previous = System.getProperty(property);
+		try {
+			System.clearProperty(property);
+			assertEquals(MultiFormatStore.DEFAULT_YAML_CODE_POINT_LIMIT,
+					MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			System.setProperty(property, "12345");
+			assertEquals(12345, MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			System.setProperty(property, " 678 ");
+			assertEquals(678, MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			for (String invalid : new String[] {"0", "-5", "abc", "", "1.5"}) {
+				System.setProperty(property, invalid);
+				assertEquals("fallback for '" + invalid + "'", MultiFormatStore.DEFAULT_YAML_CODE_POINT_LIMIT,
+						MultiFormatStore.yamlLoaderOptions().getCodePointLimit());
+			}
+		} finally {
+			if (previous == null) {
+				System.clearProperty(property);
+			} else {
+				System.setProperty(property, previous);
+			}
+		}
+	}
+
 }

@@ -136,7 +136,7 @@ public class MultiFormatStore extends ExtendedSpdxStore implements ISerializable
 	 * {@value #YAML_CODE_POINT_LIMIT_PROPERTY} system property, or {@link #DEFAULT_YAML_CODE_POINT_LIMIT}
 	 * if the property is not set or is not a positive integer
 	 */
-	private static LoaderOptions yamlLoaderOptions() {
+	static LoaderOptions yamlLoaderOptions() {
 		int codePointLimit = DEFAULT_YAML_CODE_POINT_LIMIT;
 		String limitProperty = System.getProperty(YAML_CODE_POINT_LIMIT_PROPERTY);
 		if (Objects.nonNull(limitProperty)) {
