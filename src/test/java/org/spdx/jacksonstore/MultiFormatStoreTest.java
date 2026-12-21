@@ -813,4 +813,32 @@ public class MultiFormatStoreTest extends TestCase {
 		JacksonSerializer.sortArrayNode(relArray);
 	}
 
+	// Test for issue #60 YAML files larger than about 3MB can not be read
+	public void testDeSerializeLargeYaml() throws InvalidSPDXAnalysisException, IOException {
+		File jsonFile = new File(JSON_FILE_PATH);
+		MultiFormatStore inputStore = new MultiFormatStore(new InMemSpdxStore(), Format.JSON_PRETTY);
+		try (InputStream input = new FileInputStream(jsonFile)) {
+			inputStore.deSerialize(input, false);
+		}
+		String documentUri = inputStore.getDocumentUris().toArray(new String[inputStore.getDocumentUris().size()])[0];
+		SpdxDocument inputDocument = new SpdxDocument(inputStore, documentUri, null, false);
+		// larger than the SnakeYAML default limit of 3MB (3145728 code points)
+		char[] chars = new char[4 * 1024 * 1024];
+		Arrays.fill(chars, 'a');
+		String largeComment = new String(chars);
+		inputDocument.setComment(largeComment);
+		
+		ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+		inputStore.setFormat(Format.YAML);
+		inputStore.serialize(outputStream);
+		assertTrue(outputStream.size() > 3145728);
+		ByteArrayInputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
+		MultiFormatStore outputStore = new MultiFormatStore(new InMemSpdxStore(), Format.YAML);
+		outputStore.deSerialize(inputStream, false);
+		SpdxDocument compareDocument = new SpdxDocument(outputStore, documentUri, null, false);
+		Optional<String> comment = compareDocument.getComment();
+		assertTrue(comment.isPresent());
+		assertEquals(largeComment, comment.get());
+	}
+
 }

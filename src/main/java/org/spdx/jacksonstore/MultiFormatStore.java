@@ -45,6 +45,7 @@ import org.spdx.library.model.v2.SpdxDocument;
 import org.spdx.storage.IModelStore;
 import org.spdx.storage.ISerializableModelStore;
 import org.spdx.storage.simple.ExtendedSpdxStore;
+import org.yaml.snakeyaml.LoaderOptions;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -85,7 +86,18 @@ public class MultiFormatStore extends ExtendedSpdxStore implements ISerializable
 	private Verbose verbose;
 	static final ObjectMapper JSON_MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 	static final ObjectMapper XML_MAPPER = new XmlMapper().configure(ToXmlGenerator.Feature.WRITE_XML_DECLARATION, true).enable(SerializationFeature.INDENT_OUTPUT);
-	static final YAMLFactory yamlFactory = new YAMLFactory();
+	/**
+	 * System property to override the maximum number of code points allowed in a YAML document
+	 * being deserialized; defaults to {@link #DEFAULT_YAML_CODE_POINT_LIMIT}
+	 */
+	public static final String YAML_CODE_POINT_LIMIT_PROPERTY = "org.spdx.jacksonstore.yaml.codePointLimit";
+	/**
+	 * Default maximum number of code points allowed in a YAML document (100MB)
+	 */
+	public static final int DEFAULT_YAML_CODE_POINT_LIMIT = 100 * 1024 * 1024;
+	static final YAMLFactory yamlFactory = YAMLFactory.builder()
+			.loaderOptions(yamlLoaderOptions())
+			.build();
 	static final ObjectMapper YAML_MAPPER = new ObjectMapper(yamlFactory);
 	static final XmlFactory xmlFactory = new XmlFactory();
 	
@@ -117,6 +129,31 @@ public class MultiFormatStore extends ExtendedSpdxStore implements ISerializable
 		case JSON_PRETTY: 
 		default: outputMapper = JSON_MAPPER; inputMapper = JSON_MAPPER;
 		}
+	}
+	
+	/**
+	 * @return loader options for YAML deserialization using the code point limit from the
+	 * {@value #YAML_CODE_POINT_LIMIT_PROPERTY} system property, or {@link #DEFAULT_YAML_CODE_POINT_LIMIT}
+	 * if the property is not set or is not a positive integer
+	 */
+	private static LoaderOptions yamlLoaderOptions() {
+		int codePointLimit = DEFAULT_YAML_CODE_POINT_LIMIT;
+		String limitProperty = System.getProperty(YAML_CODE_POINT_LIMIT_PROPERTY);
+		if (Objects.nonNull(limitProperty)) {
+			try {
+				int limit = Integer.parseInt(limitProperty.trim());
+				if (limit > 0) {
+					codePointLimit = limit;
+				} else {
+					logger.warn("Ignoring non-positive value for {}: {}", YAML_CODE_POINT_LIMIT_PROPERTY, limitProperty);
+				}
+			} catch (NumberFormatException e) {
+				logger.warn("Ignoring invalid value for {}: {}", YAML_CODE_POINT_LIMIT_PROPERTY, limitProperty);
+			}
+		}
+		LoaderOptions loaderOptions = new LoaderOptions();
+		loaderOptions.setCodePointLimit(codePointLimit);
+		return loaderOptions;
 	}
 	
 	/**
